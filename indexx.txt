@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>İki Dönüşüm Yan Yana: Dairenin Alanı ve Silindirin Hacmi</title>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { margin: 0; padding: 16px; background: #f4f7f6; color: #1e293b; display: flex; flex-direction: column; align-items: center; }
+  .container { max-width: 820px; width: 100%; background: #ffffff; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); padding: 20px; border-top: 6px solid #16a34a; }
+  h1 { font-size: 1.3rem; margin: 0 0 6px 0; color: #15803d; text-align: center; }
+  p.sub { font-size: 0.9rem; color: #475569; text-align: center; margin: 0 0 16px 0; }
+  
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 16px; }
+  button { padding: 10px 18px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem; transition: 0.2s; }
+  #playBtn { background: #16a34a; color: white; }
+  #playBtn:hover { background: #15803d; }
+  #resetBtn { background: #e2e8f0; color: #334155; }
+  #resetBtn:hover { background: #cbd5e1; }
+  
+  .slider-group { display: flex; flex-direction: column; align-items: center; font-size: 0.85rem; font-weight: 600; color: #334155; }
+  input[type="range"] { width: 150px; accent-color: #16a34a; cursor: pointer; }
+
+  .step-banner { text-align: center; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 10px; border-radius: 10px; font-weight: 600; font-size: 0.95rem; margin-bottom: 16px; }
+
+  .panel { border-radius: 12px; padding: 12px; margin-bottom: 14px; position: relative; }
+  .panel-circle { background: #faf5ff; border: 2px solid #d8b4fe; }
+  .panel-cyl { background: #eff6ff; border: 2px solid #93c5fd; }
+  .panel-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .panel-circle .panel-title { color: #6b21a8; }
+  .panel-cyl .panel-title { color: #1d4ed8; }
+  
+  canvas { width: 100%; height: auto; display: block; border-radius: 8px; background: #ffffff; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>İki Dönüşüm Yan Yana: Daire ve Silindir</h1>
+  <p class="sub">Animasyonu durdurarak her adımda tablonuzu kontrol ediniz.</p>
+
+  <div class="controls">
+    <button id="playBtn">▶ Başlat / Durdur</button>
+    <button id="resetBtn">↺ Sıfırla</button>
+    
+    <div class="slider-group">
+      <label for="sliceSlider">Dilim Sayısı: <span id="sliceVal">16</span></label>
+      <input type="range" id="sliceSlider" min="8" max="64" step="4" value="16">
+    </div>
+
+    <div class="slider-group">
+      <label for="progressSlider">Adım İlerlemesi: %<span id="progVal">0</span></label>
+      <input type="range" id="progressSlider" min="0" max="100" step="1" value="0">
+    </div>
+  </div>
+
+  <div class="step-banner" id="stepText">
+    Adım 1: Daire ve silindir eş dilimlere ayrılmaya hazır. Başlat'a basın.
+  </div>
+
+  <div class="panel panel-circle">
+    <div class="panel-title">
+      <span>1. DAİRENİN ALANI (2 Boyutlu Dönüşüm)</span>
+      <span id="circleFormula">Alan = ?</span>
+    </div>
+    <canvas id="circleCanvas" width="760" height="190"></canvas>
+  </div>
+
+  <div class="panel panel-cyl">
+    <div class="panel-title">
+      <span>2. SİLİNDİRİN HACMİ (3 Boyutlu Dönüşüm)</span>
+      <span id="cylFormula">Hacim = ?</span>
+    </div>
+    <canvas id="cylCanvas" width="760" height="230"></canvas>
+  </div>
+</div>
+
+<script>
+  const cCanvas = document.getElementById('circleCanvas');
+  const cCtx = cCanvas.getContext('2d');
+  const yCanvas = document.getElementById('cylCanvas');
+  const yCtx = yCanvas.getContext('2d');
+
+  const playBtn = document.getElementById('playBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const sliceSlider = document.getElementById('sliceSlider');
+  const progressSlider = document.getElementById('progressSlider');
+  const sliceVal = document.getElementById('sliceVal');
+  const progVal = document.getElementById('progVal');
+  const stepText = document.getElementById('stepText');
+  const circleFormula = document.getElementById('circleFormula');
+  const cylFormula = document.getElementById('cylFormula');
+
+  let n = 16;
+  let progress = 0; // 0 to 1
+  let playing = false;
+  let animId = null;
+
+  function updateStepBanner() {
+    const p = Math.round(progress * 100);
+    progVal.textContent = p;
+    progressSlider.value = p;
+
+    if (p === 0) {
+      stepText.textContent = "1. Adım: Daire eş daire dilimlerine, silindir eş silindir dilimlerine ayrıldı.";
+      circleFormula.textContent = "Daire";
+      cylFormula.textContent = "Dik Dairesel Silindir";
+    } else if (p < 45) {
+      stepText.textContent = "2. Adım: Dilimler açılıyor... Alan ve hacim değişmeden yeniden düzenleniyor.";
+      circleFormula.textContent = "Dönüşüyor...";
+      cylFormula.textContent = "Dönüşüyor...";
+    } else if (p < 90) {
+      stepText.textContent = "3. Adım: Dilimler iç içe geçiyor. Daire dikdörtgene, silindir dikdörtgenler prizmasına yaklaşıyor.";
+      circleFormula.textContent = "Kenarlar: πr ve r";
+      cylFormula.textContent = "Ayrıtlar: πr, r ve h (yükseklik)";
+    } else {
+      stepText.textContent = "4. Adım (Sonuç): Daire → Dikdörtgen (Alan = πr²), Silindir → Dikdörtgenler Prizması (Hacim = πr²·h)";
+      circleFormula.textContent = "Alan = πr · r = πr²";
+      cylFormula.textContent = "Hacim = πr · r · h = πr²h";
+    }
+  }
+
+  function drawCircleScene() {
+    cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+    const r = 68;
+    const dTheta = (2 * Math.PI) / n;
+    
+    // Sol merkezden sağ dikdörtgene geçiş
+    const startX = 160;
+    const endX = 320;
+    const baseY = 135;
+
+    for (let i = 0; i < n; i++) {
+      const isTopHalf = i < n / 2;
+      const idx = isTopHalf ? i : i - n / 2;
+      
+      // Başlangıç açısı (Daire)
+      const startAngle = -Math.PI + i * dTheta;
+      
+      // Hedef açı (Dikdörtgen dizilimi)
+      const targetAngle = isTopHalf ? (Math.PI / 2 - dTheta / 2) : (-Math.PI / 2 - dTheta / 2);
+      const curAngle = startAngle + (targetAngle - startAngle) * progress;
+
+      // Hedef konum
+      const stepW = (Math.PI * r) / (n / 2);
+      const targetX = endX + idx * stepW + (isTopHalf ? 0 : stepW / 2);
+      const targetY = isTopHalf ? (baseY - r) : baseY;
+
+      const curX = startX + (targetX - startX) * progress;
+      const curY = 95 + (targetY - 95) * progress;
+
+      cCtx.beginPath();
+      cCtx.moveTo(curX, curY);
+      cCtx.arc(curX, curY, r, curAngle, curAngle + dTheta);
+      cCtx.closePath();
+
+      cCtx.fillStyle = isTopHalf ? "#93c5fd" : "#fdba74";
+      cCtx.fill();
+      cCtx.strokeStyle = "#334155";
+      cCtx.lineWidth = 0.8;
+      cCtx.stroke();
+    }
+
+    // Etiketler
+    cCtx.fillStyle = "#1e293b";
+    cCtx.font = "bold 13px sans-serif";
+    if (progress < 0.2) {
+      cCtx.fillText("Yarıçap = r", startX - 30, 180);
+    }
+    if (progress > 0.8) {
+      const rectW = Math.PI * r;
+      cCtx.fillText("Uzun kenar ≈ πr", endX + rectW / 2 - 45, baseY + 25);
+      cCtx.fillText("Kısa kenar = r", endX + rectW + 15, baseY - r / 2);
+    }
+  }
+
+  function drawCylinderScene() {
+    yCtx.clearRect(0, 0, yCanvas.width, yCanvas.height);
+    const rx = 68;
+    const ry = 24; // Perspektif elips
+    const h = 85;
+    const dTheta = (2 * Math.PI) / n;
+
+    const startX = 160;
+    const endX = 320;
+    const baseY = 175;
+
+    // Çizim sırası (arkadan öne perspektif için)
+    let slices = [];
+    for (let i = 0; i < n; i++) {
+      const isTopHalf = i < n / 2;
+      const idx = isTopHalf ? i : i - n / 2;
+      const startAngle = -Math.PI + i * dTheta;
+      const targetAngle = isTopHalf ? (Math.PI / 2 - dTheta / 2) : (-Math.PI / 2 - dTheta / 2);
+      const curAngle = startAngle + (targetAngle - startAngle) * progress;
+
+      const stepW = (Math.PI * rx) / (n / 2);
+      const targetX = endX + idx * stepW + (isTopHalf ? 0 : stepW / 2);
+      const targetY = isTopHalf ? (baseY - ry * 2.2) : baseY;
+
+      const curX = startX + (targetX - startX) * progress;
+      const curY = 145 + (targetY - 145) * progress;
+
+      slices.push({ i, isTopHalf, curAngle, curX, curY });
+    }
+
+    slices.sort((a, b) => Math.sin(a.curAngle) - Math.sin(b.curAngle));
+
+    for (const s of slices) {
+      const { isTopHalf, curAngle, curX, curY } = s;
+      const a1 = curAngle;
+      const a2 = curAngle + dTheta;
+
+      const x1 = curX + rx * Math.cos(a1);
+      const y1 = curY + ry * Math.sin(a1);
+      const x2 = curX + rx * Math.cos(a2);
+      const y2 = curY + ry * Math.sin(a2);
+
+      // Yan duvar (yükseklik h)
+      yCtx.beginPath();
+      yCtx.moveTo(curX, curY);
+      yCtx.lineTo(x1, y1);
+      yCtx.lineTo(x1, y1 - h);
+      yCtx.lineTo(curX, curY - h);
+      yCtx.closePath();
+      yCtx.fillStyle = isTopHalf ? "#3b82f6" : "#ea580c";
+      yCtx.fill();
+      yCtx.strokeStyle = "#1e293b";
+      yCtx.lineWidth = 0.6;
+      yCtx.stroke();
+
+      // Dış kavisli yüzey
+      yCtx.beginPath();
+      yCtx.moveTo(x1, y1);
+      yCtx.ellipse(curX, curY, rx, ry, 0, a1, a2);
+      yCtx.lineTo(x2, y2 - h);
+      yCtx.ellipse(curX, curY - h, rx, ry, 0, a2, a1, true);
+      yCtx.closePath();
+      yCtx.fillStyle = isTopHalf ? "#2563eb" : "#c2410c";
+      yCtx.fill();
+      yCtx.stroke();
+
+      // Üst kapak dilimi
+      yCtx.beginPath();
+      yCtx.moveTo(curX, curY - h);
+      yCtx.ellipse(curX, curY - h, rx, ry, 0, a1, a2);
+      yCtx.closePath();
+      yCtx.fillStyle = isTopHalf ? "#93c5fd" : "#fdba74";
+      yCtx.fill();
+      yCtx.stroke();
+    }
+
+    // Etiketler
+    yCtx.fillStyle = "#1e293b";
+    yCtx.font = "bold 13px sans-serif";
+    if (progress < 0.2) {
+      yCtx.fillText("Yükseklik = h", startX - 95, 110);
+      yCtx.fillText("Yarıçap = r", startX - 30, 195);
+    }
+    if (progress > 0.8) {
+      const rectW = Math.PI * rx;
+      yCtx.fillText("Uzun ayrıt ≈ πr", endX + rectW / 2 - 45, baseY + 28);
+      yCtx.fillText("Derinlik = r", endX + rectW + 15, baseY - ry);
+      yCtx.fillText("Yükseklik = h", endX - 85, baseY - h / 2);
+    }
+  }
+
+  function render() {
+    updateStepBanner();
+    drawCircleScene();
+    drawCylinderScene();
+  }
+
+  function loop() {
+    if (!playing) return;
+    progress += 0.005;
+    if (progress >= 1) {
+      progress = 1;
+      playing = false;
+      playBtn.textContent = "▶ Yeniden Oynat";
+    }
+    render();
+    if (playing) animId = requestAnimationFrame(loop);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (progress >= 1) progress = 0;
+    playing = !playing;
+    playBtn.textContent = playing ? "⏸ Durdur" : "▶ Devam Et";
+    if (playing) loop();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    playing = false;
+    progress = 0;
+    playBtn.textContent = "▶ Başlat / Durdur";
+    render();
+  });
+
+  sliceSlider.addEventListener('input', (e) => {
+    n = parseInt(e.target.value);
+    sliceVal.textContent = n;
+    render();
+  });
+
+  progressSlider.addEventListener('input', (e) => {
+    playing = false;
+    playBtn.textContent = "▶ Devam Et";
+    progress = parseInt(e.target.value) / 100;
+    render();
+  });
+
+  render();
+</script>
+
+</body>
+</html>
